@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>일기장</title>
+  <style>
+    body { font-family: sans-serif; max-width: 720px; margin: 40px auto; padding: 0 16px; line-height: 1.5; }
+    form { display: flex; flex-direction: column; gap: 10px; margin-bottom: 32px; padding: 16px; border: 1px solid #ddd; border-radius: 8px; }
+    input, textarea, select, button { padding: 8px 10px; font-size: 14px; }
+    textarea { min-height: 100px; resize: vertical; }
+    .diary-item {
+      border: 1px solid #e5e5e5;
+      border-radius: 8px;
+      padding: 14px;
+      margin-bottom: 12px;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .diary-item p {
+      margin: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .meta { color: #666; font-size: 12px; margin-bottom: 8px; }
+    .actions { display: flex; gap: 8px; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <h1>일기장</h1>
+
+  <form id="diaryForm">
+    <input type="hidden" id="editId" />
+    <input type="text" id="title" placeholder="제목" required />
+    <select id="mood">
+      <option value="좋음">좋음</option>
+      <option value="보통">보통</option>
+      <option value="흐림">흐림</option>
+      <option value="피곤">피곤</option>
+    </select>
+    <textarea id="content" placeholder="오늘의 기록을 남겨보세요." required></textarea>
+    <div>
+      <button type="submit" id="submitBtn">일기 저장</button>
+      <button type="button" id="cancelBtn" style="display:none;">수정 취소</button>
+    </div>
+  </form>
+
+  <div id="diaryList"></div>
+
+  <script>
+    const API_URL = "/api/diaries";
+    const form = document.getElementById("diaryForm");
+    const editIdInput = document.getElementById("editId");
+    const titleInput = document.getElementById("title");
+    const moodInput = document.getElementById("mood");
+    const contentInput = document.getElementById("content");
+    const submitBtn = document.getElementById("submitBtn");
+    const cancelBtn = document.getElementById("cancelBtn");
+    const listEl = document.getElementById("diaryList");
+
+    function resetForm() {
+      editIdInput.value = "";
+      titleInput.value = "";
+      moodInput.value = "좋음";
+      contentInput.value = "";
+      submitBtn.textContent = "일기 저장";
+      cancelBtn.style.display = "none";
+    }
+
+    cancelBtn.addEventListener("click", resetForm);
+
+    async function loadDiaries() {
+      const res = await fetch(API_URL);
+      const items = await res.json();
+      listEl.innerHTML = "";
+
+      if (!items.length) {
+        listEl.innerHTML = "<p>작성된 일기가 없습니다.</p>";
+        return;
+      }
+
+      items.forEach((item) => {
+        const div = document.createElement("div");
+        div.className = "diary-item";
+        const dateStr = new Date(item.createdAt).toLocaleString("ko-KR");
+
+        const h3 = document.createElement("h3");
+        h3.textContent = item.title;
+
+        const meta = document.createElement("div");
+        meta.className = "meta";
+        meta.textContent = `기분: ${item.mood} | 작성일: ${dateStr}`;
+
+        const p = document.createElement("p");
+        p.textContent = item.content;
+
+        const actions = document.createElement("div");
+        actions.className = "actions";
+
+        const editBtn = document.createElement("button");
+        editBtn.textContent = "수정";
+        editBtn.onclick = () => {
+          editIdInput.value = item._id;
+          titleInput.value = item.title;
+          moodInput.value = item.mood;
+          contentInput.value = item.content;
+          submitBtn.textContent = "수정 완료";
+          cancelBtn.style.display = "inline-block";
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        };
+
+        const delBtn = document.createElement("button");
+        delBtn.textContent = "삭제";
+        delBtn.onclick = async () => {
+          if (!confirm("이 일기를 삭제할까요?")) return;
+          await fetch(`${API_URL}/${item._id}`, { method: "DELETE" });
+          loadDiaries();
+        };
+
+        actions.append(editBtn, delBtn);
+        div.append(h3, meta, p, actions);
+        listEl.appendChild(div);
+      });
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const payload = {
+        title: titleInput.value.trim(),
+        mood: moodInput.value,
+        content: contentInput.value.trim(),
+      };
+      const id = editIdInput.value;
+
+      const res = await fetch(id ? `${API_URL}/${id}` : API_URL, {
+        method: id ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        const err = await res.json();
+        alert(err.message || "저장에 실패했습니다.");
+        return;
+      }
+
+      resetForm();
+      loadDiaries();
+    });
+
+    loadDiaries();
+  </script>
+</body>
+</html>
